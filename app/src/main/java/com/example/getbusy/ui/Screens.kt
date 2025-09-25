@@ -48,10 +48,6 @@ import androidx.compose.foundation.verticalScroll
 import com.google.accompanist.flowlayout.FlowRow
 
 
-
-
-
-
 // -----------------------------
 // MainScreen
 // -----------------------------
@@ -430,6 +426,7 @@ private fun TagGroupChips(
 }
 
 
+
 @Composable
 private fun FlowChips(
     tags: List<Tag>,
@@ -451,18 +448,9 @@ private fun FlowChips(
 }
 
 
-// Simple flow layout (no dependency)
-@Composable
-private fun FlowRow(
-    modifier: Modifier = Modifier,
-    content: @Composable () -> Unit
-) {
-    Column(modifier = modifier) {
-        Row { content() }
-    }
-}
 
-// -----------------------------
+
+
 // Confirm dialog (optional hook)
 // -----------------------------
 
