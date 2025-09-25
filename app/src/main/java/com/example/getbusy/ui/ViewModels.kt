@@ -246,7 +246,7 @@ class ManageViewModel(
         if (tag.category == null) return
         viewModelScope.launch { repo.updateTag(tag.copy(isActive = active)) }
     }
-
+//
     class Factory(private val repo: ActivityRepository) : ViewModelProvider.Factory {
         override fun <T : ViewModel> create(modelClass: Class<T>): T {
             if (modelClass.isAssignableFrom(ManageViewModel::class.java)) {
