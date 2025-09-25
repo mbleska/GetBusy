@@ -115,7 +115,43 @@ interface ActivityDao {
         mustHaveIds: List<Long>,
         mustSize: Int
     ): ActivityItem?
+    @Query(
+        """
+    SELECT a.* FROM activities a
+    WHERE a.isArchived = 0
+      AND (:placeSize = 0 OR EXISTS (
+            SELECT 1 FROM activity_tag_join j
+            WHERE j.activityId = a.id AND j.tagId IN (:placeIds)
+      ))
+      AND (:companySize = 0 OR EXISTS (
+            SELECT 1 FROM activity_tag_join j
+            WHERE j.activityId = a.id AND j.tagId IN (:companyIds)
+      ))
+      AND (:durationSize = 0 OR EXISTS (
+            SELECT 1 FROM activity_tag_join j
+            WHERE j.activityId = a.id AND j.tagId IN (:durationIds)
+      ))
+      AND (:mustSize = 0 OR (
+            SELECT COUNT(DISTINCT j.tagId)
+            FROM activity_tag_join j
+            WHERE j.activityId = a.id AND j.tagId IN (:mustHaveIds)
+      ) = :mustSize)
+    ORDER BY a.updatedAt DESC
+    """
+    )
+    fun getActivitiesFiltered(
+        placeIds: List<Long>,
+        placeSize: Int,
+        companyIds: List<Long>,
+        companySize: Int,
+        durationIds: List<Long>,
+        durationSize: Int,
+        mustHaveIds: List<Long>,
+        mustSize: Int
+    ): kotlinx.coroutines.flow.Flow<List<ActivityItem>>
+
 }
+
 
 @Dao
 interface TagDao {

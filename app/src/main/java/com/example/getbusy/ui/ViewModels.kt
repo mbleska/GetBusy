@@ -12,6 +12,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
@@ -33,7 +34,6 @@ class MainViewModel(
 
     private val filterFlow = MutableStateFlow(FilterSpec())
     private val triggerRandom = MutableStateFlow(0) // bump to re-pick
-
     private val tagsFlow = repo.getAllActiveTags()
 
     val uiState: StateFlow<MainUiState> =
@@ -47,25 +47,15 @@ class MainViewModel(
             )
         }.stateIn(viewModelScope, SharingStarted.Eagerly, MainUiState())
 
-    fun setFilter(spec: FilterSpec) {
-        filterFlow.value = spec
-    }
+    fun setFilter(spec: FilterSpec) { filterFlow.value = spec }
 
     fun toggleFilterTag(tag: Tag) {
         val cur = filterFlow.value
         val updated = when (tag.category) {
-            TagCategory.PLACE -> cur.copy(
-                place = cur.place.toggle(tag.id)
-            )
-            TagCategory.COMPANY -> cur.copy(
-                company = cur.company.toggle(tag.id)
-            )
-            TagCategory.DURATION -> cur.copy(
-                duration = cur.duration.toggle(tag.id)
-            )
-            null -> cur.copy(
-                userTags = cur.userTags.toggle(tag.id)
-            )
+            TagCategory.PLACE -> cur.copy(place = cur.place.toggle(tag.id))
+            TagCategory.COMPANY -> cur.copy(company = cur.company.toggle(tag.id))
+            TagCategory.DURATION -> cur.copy(duration = cur.duration.toggle(tag.id))
+            null -> cur.copy(userTags = cur.userTags.toggle(tag.id))
         }
         filterFlow.value = updated
     }
@@ -84,22 +74,15 @@ class MainViewModel(
                     mustHaveIds = args.mustHaveIds
                 )
             }
-            // publish by rebuilding state
             val cur = uiState.value
-            val newState = cur.copy(current = item, isLoading = false, error = null)
-            _patchState(newState)
+            _state.value = cur.copy(current = item, isLoading = false, error = null)
         }
     }
 
     private val _state = MutableStateFlow(uiState.value)
-    private fun _patchState(newState: MainUiState) {
-        _state.value = newState
-    }
-
     val state: StateFlow<MainUiState> =
         combine(uiState, _state) { base, patch ->
             patch.copy(
-                // keep latest lists/filter in case patch is older
                 allActiveTags = base.allActiveTags,
                 filter = base.filter
             )
@@ -144,20 +127,40 @@ class ManageViewModel(
 
     private val internal = MutableStateFlow(ManageUiState())
 
+    // ⬇️ chybějící stav filtru pro správu aktivit
+    private val filterFlow = MutableStateFlow(FilterSpec())
+    fun setFilter(spec: FilterSpec) { filterFlow.value = spec }
+
     val state: StateFlow<ManageUiState> =
         combine(
-            repo.getAllActivities(),
+            filterFlow,
             repo.getAllTagsAnyStatus(),
-            internal
-        ) { activities, tags, local ->
-            local.copy(
-                activities = activities,
-                allTagsAnyStatus = tags.sortedWith(
-                    compareBy<Tag> { it.category == null } // user tags last
-                        .thenBy { it.category?.ordinal ?: Int.MAX_VALUE }
-                        .thenBy(String.CASE_INSENSITIVE_ORDER) { it.name }
+        ) { filter, tags ->
+            val args = filter.toRepositoryArgs()
+            val activitiesFlow =
+                if (filter.isEmpty()) repo.getAllActivities()
+                else repo.getActivitiesFiltered(
+                    placeIds = args.placeIds,
+                    companyIds = args.companyIds,
+                    durationIds = args.durationIds,
+                    mustHaveIds = args.mustHaveIds
                 )
-            )
+            Pair(filter, tags) to activitiesFlow
+        }.flatMapLatest { (pair, activitiesFlow) ->
+            val (_, tags) = pair
+            combine(
+                activitiesFlow,
+                internal
+            ) { activities, local ->
+                local.copy(
+                    activities = activities,
+                    allTagsAnyStatus = tags.sortedWith(
+                        compareBy<Tag> { it.category == null }
+                            .thenBy { it.category?.ordinal ?: Int.MAX_VALUE }
+                            .thenBy(String.CASE_INSENSITIVE_ORDER) { it.name }
+                    )
+                )
+            }
         }.stateIn(viewModelScope, SharingStarted.Eagerly, ManageUiState())
 
     fun newForm() {
@@ -207,8 +210,7 @@ class ManageViewModel(
                 return@launch
             }
             if (f.id == null) {
-                val id = repo.insertActivity(ActivityItem(text = f.text.trim()), f.selectedTagIds.toList())
-                // Reload edit state if needed, but here just reset
+                repo.insertActivity(ActivityItem(text = f.text.trim()), f.selectedTagIds.toList())
                 newForm()
             } else {
                 repo.updateActivity(ActivityItem(id = f.id, text = f.text.trim()), f.selectedTagIds.toList())
@@ -220,9 +222,9 @@ class ManageViewModel(
     fun deleteActivity(id: Long) {
         viewModelScope.launch { repo.deleteActivity(id) }
     }
+
     suspend fun getTagsForActivity(activityId: Long): List<Tag> =
         repo.getTagsForActivity(activityId)
-
 
     fun addUserTag(name: String) {
         viewModelScope.launch {

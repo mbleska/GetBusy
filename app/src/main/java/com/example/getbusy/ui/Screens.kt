@@ -2,9 +2,6 @@
 
 package com.example.getbusy.ui
 
-import android.app.Activity
-import android.view.ViewGroup
-import android.widget.FrameLayout
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -12,14 +9,24 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.ArrowBack
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.FilterList
+import androidx.compose.material.icons.filled.Label
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -27,30 +34,10 @@ import com.example.getbusy.data.ActivityItem
 import com.example.getbusy.data.Tag
 import com.example.getbusy.data.TagCategory
 import com.example.getbusy.domain.FilterSpec
+import com.google.accompanist.flowlayout.FlowRow
 import com.google.android.gms.ads.AdRequest
 import com.google.android.gms.ads.AdSize
 import com.google.android.gms.ads.AdView
-import androidx.compose.ui.viewinterop.AndroidView
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.FilterList
-import androidx.compose.material.icons.filled.Settings
-import androidx.compose.material.icons.filled.ArrowBack
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.CenterAlignedTopAppBar
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material.icons.filled.Label
-import androidx.compose.material.icons.filled.Edit
-import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material3.Switch
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
-import com.google.accompanist.flowlayout.FlowRow
-
-
-
-
-
 
 // -----------------------------
 // MainScreen
@@ -62,17 +49,13 @@ fun MainScreen(
     onOpenManage: () -> Unit
 ) {
     val state by vm.state.collectAsStateWithLifecycle()
-
     var showFilter by remember { mutableStateOf(false) }
 
-    LaunchedEffect(Unit) {
-        vm.refreshRandom()
-    }
+    LaunchedEffect(Unit) { vm.refreshRandom() }
 
     Scaffold(
         topBar = {
             CenterAlignedTopAppBar(
-
                 title = { Text("GetBusy") },
                 actions = {
                     IconButton(onClick = { showFilter = true }) {
@@ -84,9 +67,7 @@ fun MainScreen(
                 }
             )
         },
-        bottomBar = {
-            BannerAdBox(modifier = Modifier.fillMaxWidth())
-        }
+        bottomBar = { BannerAdBox(modifier = Modifier.fillMaxWidth()) }
     ) { padding ->
         Box(
             modifier = Modifier
@@ -122,16 +103,16 @@ fun MainScreen(
     }
 
     if (showFilter) {
+        val activeTags = state.allActiveTags.filter { it.isActive }
         FilterDialog(
-            allActive = state.allActiveTags,
-            current = state.filter,
+            allActive = activeTags,
+            current = FilterSpec(),
             onDismiss = { showFilter = false },
             onApply = { spec ->
                 vm.setFilter(spec)
-                vm.refreshRandom()
                 showFilter = false
             },
-            onToggle = { vm.toggleFilterTag(it) }
+            onToggle = { /* no-op */ }
         )
     }
 }
@@ -149,6 +130,7 @@ fun ManageScreen(
 ) {
     val state by vm.state.collectAsStateWithLifecycle()
     var showTagManager by remember { mutableStateOf(false) }
+    var showFilter by remember { mutableStateOf(false) }
 
     Scaffold(
         topBar = {
@@ -161,18 +143,19 @@ fun ManageScreen(
                 },
                 actions = {
                     IconButton(onClick = { showTagManager = true }) {
-                        Icon(Icons.Filled.Label, contentDescription = "Tagy")  // ← akce Tagy
+                        Icon(Icons.Filled.Label, contentDescription = "Tagy")
+                    }
+                    IconButton(onClick = { showFilter = true }) {
+                        Icon(Icons.Filled.FilterList, contentDescription = "Filtrovat")
                     }
                 }
             )
         },
-
         floatingActionButton = {
             FloatingActionButton(onClick = {
                 vm.newForm()
                 onAdd()
-            }) {Icon(Icons.Filled.Add, contentDescription = "Přidat")
-            }
+            }) { Icon(Icons.Filled.Add, contentDescription = "Přidat") }
         }
     ) { padding ->
         if (state.activities.isEmpty()) {
@@ -202,6 +185,7 @@ fun ManageScreen(
             }
         }
     }
+
     if (showTagManager) {
         TagManagerDialog(
             tags = state.allTagsAnyStatus,
@@ -210,6 +194,20 @@ fun ManageScreen(
             onRename = { tag, newName -> vm.renameTag(tag, newName) },
             onDeleteUserTag = { vm.removeUserTag(it) },
             onToggleSystemActive = { tag, active -> vm.setSystemTagActive(tag, active) }
+        )
+    }
+
+    if (showFilter) {
+        val activeTags = state.allTagsAnyStatus.filter { it.isActive }
+        FilterDialog(
+            allActive = activeTags,
+            current = FilterSpec(),
+            onDismiss = { showFilter = false },
+            onApply = { spec ->
+                vm.setFilter(spec)
+                showFilter = false
+            },
+            onToggle = { /* no-op */ }
         )
     }
 }
@@ -246,8 +244,6 @@ private fun ActivityRow(
     }
 }
 
-// helper to fetch tags inside composable via VM
-
 // -----------------------------
 // EditActivityScreen
 // -----------------------------
@@ -266,7 +262,6 @@ fun EditActivityScreen(
             CenterAlignedTopAppBar(
                 title = { Text(if (isEditing) "Upravit aktivitu" else "Přidat aktivitu") }
             )
-
         }
     ) { padding ->
         Column(
@@ -356,7 +351,9 @@ private fun FilterDialog(
     ) {
         Surface(
             tonalElevation = 1.dp,
-            modifier = Modifier.fillMaxWidth().padding(16.dp)
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(16.dp)
         ) {
             Column(Modifier.padding(16.dp)) {
                 Text("Filtr", style = MaterialTheme.typography.titleLarge)
@@ -415,10 +412,7 @@ private fun TagGroupChips(
     selected: Set<Long>,
     onToggle: (Long) -> Unit
 ) {
-    FlowRow(
-        mainAxisSpacing = 8.dp,
-        crossAxisSpacing = 8.dp
-    ) {
+    FlowRow(mainAxisSpacing = 8.dp, crossAxisSpacing = 8.dp) {
         tags.forEach { tag ->
             FilterChip(
                 selected = selected.contains(tag.id),
@@ -429,17 +423,13 @@ private fun TagGroupChips(
     }
 }
 
-
 @Composable
 private fun FlowChips(
     tags: List<Tag>,
     isSelected: (Tag) -> Boolean = { false },
     onToggle: (Tag) -> Unit = {}
 ) {
-    FlowRow(
-        mainAxisSpacing = 8.dp,
-        crossAxisSpacing = 8.dp
-    ) {
+    FlowRow(mainAxisSpacing = 8.dp, crossAxisSpacing = 8.dp) {
         tags.forEach { tag ->
             FilterChip(
                 selected = isSelected(tag),
@@ -450,20 +440,8 @@ private fun FlowChips(
     }
 }
 
-
-// Simple flow layout (no dependency)
-@Composable
-private fun FlowRow(
-    modifier: Modifier = Modifier,
-    content: @Composable () -> Unit
-) {
-    Column(modifier = modifier) {
-        Row { content() }
-    }
-}
-
 // -----------------------------
-// Confirm dialog (optional hook)
+// Confirm dialog
 // -----------------------------
 
 @Composable
@@ -504,6 +482,9 @@ fun BannerAdBox(
         }
     )
 }
+
+private fun testBannerId(): String = "ca-app-pub-3940256099942544/6300978111"
+
 // -----------------------------
 // Tag Manager (Dialog)
 // -----------------------------
@@ -636,20 +617,21 @@ fun TagManagerDialog(
     }
 }
 
-
 @Composable
 private fun TagSection(
     title: String,
     items: List<Tag>,
     system: Boolean,
-    onToggleSystemActive: (Tag, Boolean)-> Unit
-    ) {
+    onToggleSystemActive: (Tag, Boolean) -> Unit
+) {
     if (items.isEmpty()) return
     Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
     Column {
         items.forEach { tag ->
             Row(
-                modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(vertical = 6.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(tag.name, modifier = Modifier.weight(1f))
@@ -690,6 +672,3 @@ private fun RenameTagDialog(
         }
     )
 }
-
-
-private fun testBannerId(): String = "ca-app-pub-3940256099942544/6300978111"

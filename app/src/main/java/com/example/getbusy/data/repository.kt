@@ -71,4 +71,17 @@ class ActivityRepository(
             mustSize = mustHaveIds.size
         )
     }
+    fun getActivitiesFiltered(
+        placeIds: List<Long>,
+        companyIds: List<Long>,
+        durationIds: List<Long>,
+        mustHaveIds: List<Long>
+    ): Flow<List<ActivityItem>> =
+        activityDao.getActivitiesFiltered(
+            placeIds, placeIds.size,
+            companyIds, companyIds.size,
+            durationIds, durationIds.size,
+            mustHaveIds, mustHaveIds.size
+        )
+
 }
