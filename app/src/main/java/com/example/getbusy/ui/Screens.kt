@@ -39,6 +39,16 @@ import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.CenterAlignedTopAppBar
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material.icons.filled.Label
+import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material3.Switch
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import com.google.accompanist.flowlayout.FlowRow
+
+
+
 
 
 
@@ -138,6 +148,7 @@ fun ManageScreen(
     onBack: () -> Unit
 ) {
     val state by vm.state.collectAsStateWithLifecycle()
+    var showTagManager by remember { mutableStateOf(false) }
 
     Scaffold(
         topBar = {
@@ -146,6 +157,11 @@ fun ManageScreen(
                 navigationIcon = {
                     IconButton(onClick = onBack) {
                         Icon(Icons.Filled.ArrowBack, contentDescription = "Zpět")
+                    }
+                },
+                actions = {
+                    IconButton(onClick = { showTagManager = true }) {
+                        Icon(Icons.Filled.Label, contentDescription = "Tagy")  // ← akce Tagy
                     }
                 }
             )
@@ -185,6 +201,16 @@ fun ManageScreen(
                 }
             }
         }
+    }
+    if (showTagManager) {
+        TagManagerDialog(
+            tags = state.allTagsAnyStatus,
+            onClose = { showTagManager = false },
+            onAddUserTag = { vm.addUserTag(it) },
+            onRename = { tag, newName -> vm.renameTag(tag, newName) },
+            onDeleteUserTag = { vm.removeUserTag(it) },
+            onToggleSystemActive = { tag, active -> vm.setSystemTagActive(tag, active) }
+        )
     }
 }
 
@@ -389,17 +415,20 @@ private fun TagGroupChips(
     selected: Set<Long>,
     onToggle: (Long) -> Unit
 ) {
-    FlowRow {
+    FlowRow(
+        mainAxisSpacing = 8.dp,
+        crossAxisSpacing = 8.dp
+    ) {
         tags.forEach { tag ->
             FilterChip(
                 selected = selected.contains(tag.id),
                 onClick = { onToggle(tag.id) },
-                label = { Text(tag.name) },
-                modifier = Modifier.padding(end = 8.dp, bottom = 8.dp)
+                label = { Text(tag.name) }
             )
         }
     }
 }
+
 
 @Composable
 private fun FlowChips(
@@ -407,17 +436,20 @@ private fun FlowChips(
     isSelected: (Tag) -> Boolean = { false },
     onToggle: (Tag) -> Unit = {}
 ) {
-    FlowRow {
+    FlowRow(
+        mainAxisSpacing = 8.dp,
+        crossAxisSpacing = 8.dp
+    ) {
         tags.forEach { tag ->
             FilterChip(
                 selected = isSelected(tag),
                 onClick = { onToggle(tag) },
-                label = { Text(tag.name) },
-                modifier = Modifier.padding(end = 8.dp, bottom = 8.dp)
+                label = { Text(tag.name) }
             )
         }
     }
 }
+
 
 // Simple flow layout (no dependency)
 @Composable
@@ -469,6 +501,192 @@ fun BannerAdBox(
                 this.adUnitId = adUnitId
                 loadAd(AdRequest.Builder().build())
             }
+        }
+    )
+}
+// -----------------------------
+// Tag Manager (Dialog)
+// -----------------------------
+
+@Composable
+fun TagManagerDialog(
+    tags: List<Tag>,
+    onClose: () -> Unit,
+    onAddUserTag: (String) -> Unit,
+    onRename: (Tag, String) -> Unit,
+    onDeleteUserTag: (Tag) -> Unit,
+    onToggleSystemActive: (Tag, Boolean) -> Unit
+) {
+    var newTag by remember { mutableStateOf("") }
+    var renamingTag: Tag? by remember { mutableStateOf(null) }
+
+    val place = tags.filter { it.category == TagCategory.PLACE }
+    val company = tags.filter { it.category == TagCategory.COMPANY }
+    val duration = tags.filter { it.category == TagCategory.DURATION }
+    val user = tags.filter { it.category == null }
+
+    Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+        Surface(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(16.dp),
+            tonalElevation = 1.dp
+        ) {
+            Column(
+                modifier = Modifier
+                    .padding(16.dp)
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    IconButton(onClick = onClose) {
+                        Icon(Icons.Filled.ArrowBack, contentDescription = "Zpět")
+                    }
+                    Text(
+                        "Správa tagů",
+                        style = MaterialTheme.typography.titleLarge,
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+
+                Spacer(Modifier.height(12.dp))
+
+                TagSection(
+                    title = "Místo",
+                    items = place,
+                    system = true,
+                    onToggleSystemActive = onToggleSystemActive
+                )
+                TagSection(
+                    title = "Společnost",
+                    items = company,
+                    system = true,
+                    onToggleSystemActive = onToggleSystemActive
+                )
+                TagSection(
+                    title = "Délka",
+                    items = duration,
+                    system = true,
+                    onToggleSystemActive = onToggleSystemActive
+                )
+
+                Spacer(Modifier.height(8.dp))
+                Text("Vlastní tagy", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                if (user.isEmpty()) {
+                    Text("Žádné vlastní tagy", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(vertical = 8.dp))
+                } else {
+                    user.forEach { tag ->
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(tag.name, modifier = Modifier.weight(1f))
+                            IconButton(onClick = { renamingTag = tag }) {
+                                Icon(Icons.Filled.Edit, contentDescription = "Přejmenovat")
+                            }
+                            IconButton(onClick = { onDeleteUserTag(tag) }) {
+                                Icon(Icons.Filled.Delete, contentDescription = "Smazat")
+                            }
+                        }
+                    }
+                }
+
+                Spacer(Modifier.height(12.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    OutlinedTextField(
+                        value = newTag,
+                        onValueChange = { newTag = it },
+                        label = { Text("Nový tag") },
+                        modifier = Modifier.weight(1f)
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    Button(
+                        onClick = {
+                            val name = newTag.trim()
+                            if (name.isNotEmpty()) {
+                                onAddUserTag(name)
+                                newTag = ""
+                            }
+                        }
+                    ) { Text("Přidat") }
+                }
+
+                Spacer(Modifier.height(16.dp))
+                Row(horizontalArrangement = Arrangement.End, modifier = Modifier.fillMaxWidth()) {
+                    Button(onClick = onClose) { Text("Hotovo") }
+                }
+            }
+        }
+    }
+
+    renamingTag?.let { tag ->
+        RenameTagDialog(
+            tag = tag,
+            onDismiss = { renamingTag = null },
+            onConfirm = { newName ->
+                onRename(tag, newName)
+                renamingTag = null
+            }
+        )
+    }
+}
+
+
+@Composable
+private fun TagSection(
+    title: String,
+    items: List<Tag>,
+    system: Boolean,
+    onToggleSystemActive: (Tag, Boolean)-> Unit
+    ) {
+    if (items.isEmpty()) return
+    Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+    Column {
+        items.forEach { tag ->
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(tag.name, modifier = Modifier.weight(1f))
+                if (system) {
+                    Switch(
+                        checked = tag.isActive,
+                        onCheckedChange = { onToggleSystemActive(tag, it) }
+                    )
+                }
+            }
+        }
+    }
+    Spacer(Modifier.height(8.dp))
+}
+
+@Composable
+private fun RenameTagDialog(
+    tag: Tag,
+    onDismiss: () -> Unit,
+    onConfirm: (String) -> Unit
+) {
+    var text by remember { mutableStateOf(tag.name) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        confirmButton = {
+            Button(onClick = { val t = text.trim(); if (t.isNotEmpty()) onConfirm(t) }) { Text("Uložit") }
+        },
+        dismissButton = { OutlinedButton(onClick = onDismiss) { Text("Zrušit") } },
+        title = { Text("Přejmenovat tag") },
+        text = {
+            OutlinedTextField(
+                value = text,
+                onValueChange = { text = it },
+                singleLine = true,
+                label = { Text("Název") },
+                modifier = Modifier.fillMaxWidth()
+            )
         }
     )
 }
